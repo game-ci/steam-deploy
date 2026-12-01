@@ -33,7 +33,11 @@ export async function resolveLatestTag(fetchFn: typeof fetch = fetch): Promise<s
   // exhausted by traffic this job never generated. The default GITHUB_TOKEN
   // reads public repo data (game-ci/cli's releases) fine regardless of which
   // repo the workflow runs in, and lifts the limit to 5000 req/hour.
-  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+  // Some runners (including Forgejo Actions) export GITHUB_TOKEN as an empty
+  // string when no token is configured. Sending `Bearer ` makes GitHub reject
+  // this otherwise-public endpoint with 401 instead of treating it as an
+  // unauthenticated request. Ignore blank values, but preserve valid tokens.
+  const token = process.env.GITHUB_TOKEN?.trim() || process.env.GH_TOKEN?.trim();
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const response = await fetchFn(`https://api.github.com/repos/${CLI_REPO}/releases/latest`, {
