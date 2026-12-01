@@ -97,7 +97,7 @@ export async function installSteamCmd(): Promise<SteamCmdInstall> {
     }
 
     const archive = path.join(root, path.basename(steamCmd.url));
-    await fs.writeFile(archive, Buffer.from(await response.arrayBuffer()));
+    await fs.writeFile(archive, new Uint8Array(await response.arrayBuffer()));
 
     // Windows' bundled bsdtar extracts zip archives; Git for Windows' GNU tar,
     // which can come first in PATH, cannot.

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import * as fs from 'node:fs/promises';
 import * as exec from '@actions/exec';
@@ -58,18 +59,16 @@ describe('installSteamCmd', () => {
     vi.mocked(exec.exec).mockResolvedValue(0);
 
     const steamCmd = await installSteamCmd();
+    const installDir = path.join(steamCmd.root, 'install');
 
     expect(steamCmd.root).toBe('/tmp/steamcmd-abc');
-    expect(steamCmd.executable.startsWith(path.join('/tmp/steamcmd-abc', 'install'))).toBe(true);
-    expect(steamCmd.steamHome.startsWith('/tmp/steamcmd-abc')).toBe(true);
+    expect(steamCmd.executable.startsWith(installDir)).toBe(true);
+    expect(steamCmd.steamHome).toBe(
+      steamCmdLayoutFor(process.platform, installDir, path.join(steamCmd.root, 'home')).steamHome,
+    );
     expect(exec.exec).toHaveBeenCalledWith(
       expect.stringMatching(/tar(\.exe)?$/),
-      expect.arrayContaining([
-        '-xf',
-        expect.any(String),
-        '-C',
-        path.join('/tmp/steamcmd-abc', 'install'),
-      ]),
+      expect.arrayContaining(['-xf', expect.any(String), '-C', installDir]),
     );
     expect(exec.exec).toHaveBeenLastCalledWith(steamCmd.executable, ['+quit'], {
       env: expect.objectContaining(steamCmd.env),
