@@ -17,6 +17,13 @@ Github Action to deploy a game to Steam
 > on each run, updates it to the latest version and runs it natively on the
 > runner, not in a Docker container.
 
+SteamCMD was moved from Docker to native runner execution in
+[PR #98](https://github.com/game-ci/steam-deploy/pull/98) to work around a
+Docker seccomp failure on Ubuntu 26.04. That also moved SteamCMD's Linux
+32-bit runtime requirement onto the runner. GitHub-hosted images include the
+needed loader; minimal self-hosted Debian/Ubuntu images may not. The action
+detects and installs the missing runtime when it can.
+
 ## Setup
 
 #### Prerequisites

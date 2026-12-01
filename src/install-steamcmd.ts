@@ -5,6 +5,69 @@ import * as core from '@actions/core';
 import * as exec from '@actions/exec';
 
 const INSTALLER_BASE_URL = 'https://steamcdn-a.akamaihd.net/client/installer';
+const LINUX32_LOADER_PATHS = ['/lib/ld-linux.so.2', '/lib32/ld-linux.so.2'];
+const LINUX32_PACKAGES = ['libc6-i386', 'lib32gcc-s1', 'lib32stdc++6'];
+
+async function ensureLinux32BitRuntime(): Promise<void> {
+  if (process.platform !== 'linux' || process.arch !== 'x64') return;
+
+  // Native SteamCMD execution replaced the Docker path in PR #98 to avoid
+  // Docker's seccomp failure on ubuntu-26.04. That moved the dependency on
+  // Valve's 32-bit ELF runtime onto the runner; hosted images had it already,
+  // while minimal self-hosted images may not. Provision it before launch.
+  for (const loaderPath of LINUX32_LOADER_PATHS) {
+    try {
+      await fs.access(loaderPath);
+      return;
+    } catch {
+      // Continue to the package manager when SteamCMD's 32-bit ELF loader is absent.
+    }
+  }
+
+  let osRelease: string;
+  try {
+    osRelease = await fs.readFile('/etc/os-release', 'utf8');
+  } catch {
+    throw new Error(
+      'SteamCMD requires a Linux 32-bit runtime, but this runner is missing /lib/ld-linux.so.2 and its Linux distribution could not be identified.',
+    );
+  }
+
+  const distroId = /^ID=(?:"?)([^"\n]+)(?:"?)$/m.exec(osRelease)?.[1]?.toLowerCase();
+  if (distroId !== 'ubuntu' && distroId !== 'debian') {
+    throw new Error(
+      `SteamCMD requires a Linux 32-bit runtime (/lib/ld-linux.so.2), which is missing. Automatic setup supports Debian/Ubuntu; detected ${distroId || 'an unknown distribution'}.`,
+    );
+  }
+
+  const isRoot = process.getuid?.() === 0;
+  const command = isRoot ? 'apt-get' : 'sudo';
+  const prefix = isRoot ? [] : ['-n', 'apt-get'];
+
+  core.info('SteamCMD needs its 32-bit Linux runtime; installing Debian/Ubuntu runtime packages.');
+  try {
+    await exec.exec(command, [...prefix, 'update']);
+    await exec.exec(command, [...prefix, 'install', '-y', ...LINUX32_PACKAGES]);
+  } catch (error) {
+    throw new Error(
+      `SteamCMD requires ${LINUX32_PACKAGES.join(', ')}, but automatic installation failed. Run the action as root or with passwordless sudo on this Debian/Ubuntu runner. Details: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
+
+  for (const loaderPath of LINUX32_LOADER_PATHS) {
+    try {
+      await fs.access(loaderPath);
+      return;
+    } catch {
+      // Check the alternate common loader location before reporting failure.
+    }
+  }
+
+  throw new Error(
+    `Installed ${LINUX32_PACKAGES.join(', ')}, but SteamCMD's 32-bit loader is still missing. Check the runner's architecture and package repositories.`,
+  );
+}
 
 export interface SteamCmdLayout {
   /** Valve's official installer archive for this platform. */
@@ -89,6 +152,7 @@ export async function installSteamCmd(): Promise<SteamCmdInstall> {
   try {
     await fs.mkdir(installDir, { recursive: true });
     await fs.mkdir(homeDir, { recursive: true });
+    await ensureLinux32BitRuntime();
 
     core.info(`Downloading steamcmd from ${steamCmd.url}`);
     const response = await fetch(steamCmd.url);
