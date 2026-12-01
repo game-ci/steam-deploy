@@ -43,6 +43,8 @@ describe('installSteamCmd', () => {
   beforeEach(() => {
     vi.mocked(exec.exec).mockReset();
     vi.mocked(fs.rm).mockReset();
+    vi.mocked(fs.access).mockReset();
+    vi.mocked(fs.readFile).mockReset();
     vi.mocked(fs.mkdtemp).mockResolvedValue('/tmp/steamcmd-abc');
     globalThis.fetch = vi.fn(async () => ({
       ok: true,
@@ -74,6 +76,34 @@ describe('installSteamCmd', () => {
       env: expect.objectContaining(steamCmd.env),
       ignoreReturnCode: true,
     });
+  });
+
+  it('installs the Debian 32-bit runtime when the ELF loader is missing', async () => {
+    const originalPlatform = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+    vi.mocked(exec.exec).mockResolvedValue(0);
+    vi.mocked(fs.access)
+      .mockRejectedValueOnce(new Error('missing loader'))
+      .mockRejectedValueOnce(new Error('missing loader'))
+      .mockResolvedValue(undefined);
+    vi.mocked(fs.readFile).mockResolvedValue('ID=debian\n' as never);
+
+    try {
+      await installSteamCmd();
+    } finally {
+      Object.defineProperty(process, 'platform', { value: originalPlatform });
+    }
+
+    expect(exec.exec).toHaveBeenCalledWith('sudo', ['-n', 'apt-get', 'update']);
+    expect(exec.exec).toHaveBeenCalledWith('sudo', [
+      '-n',
+      'apt-get',
+      'install',
+      '-y',
+      'libc6-i386',
+      'lib32gcc-s1',
+      'lib32stdc++6',
+    ]);
   });
 
   it.each([
