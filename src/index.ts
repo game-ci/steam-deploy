@@ -12,13 +12,21 @@
 import * as core from '@actions/core';
 import * as exec from '@actions/exec';
 import { downloadCli } from './download-cli';
+import { installSteamCmd, removeSteamCmd, type SteamCmdInstall } from './install-steamcmd';
 import { buildCliArgs, type SteamDeployInputs } from './build-cli-args';
 
 const MAX_DEPOTS = 9;
 
+/**
+ * Installs the game-ci CLI and Valve's steamcmd, then runs the CLI's
+ * `deploy steam` command with this action's inputs. steamcmd and its Steam
+ * session are removed afterwards, also when the deployment fails.
+ */
 async function run() {
+  let steamCmd: SteamCmdInstall | undefined;
   try {
     const cliVersion = core.getInput('cliVersion') || 'latest';
+    const githubToken = core.getInput('githubToken') || '';
 
     const username = core.getInput('username', { required: true });
     // Required unless totp or configVdf is set - the CLI itself validates
@@ -35,9 +43,11 @@ async function run() {
     const configVdf = core.getInput('configVdf');
 
     const depotPaths: Record<number, string | undefined> = {};
+    const depotIds: Record<number, string | undefined> = {};
     const depotInstallScriptPaths: Record<number, string | undefined> = {};
     for (let index = 1; index <= MAX_DEPOTS; index++) {
       depotPaths[index] = core.getInput(`depot${index}Path`) || undefined;
+      depotIds[index] = core.getInput(`depot${index}Id`) || undefined;
       depotInstallScriptPaths[index] = core.getInput(`depot${index}InstallScriptPath`) || undefined;
     }
 
@@ -50,11 +60,19 @@ async function run() {
       debugBranch: core.getInput('debugBranch') || undefined,
       extraExclusions: core.getInput('extraExclusions') || undefined,
       depotPaths,
+      depotIds,
       depotInstallScriptPaths,
     };
 
-    const cliPath = await downloadCli(cliVersion);
-    const args = buildCliArgs(inputs);
+    const cliPath = await downloadCli(cliVersion, githubToken);
+    steamCmd = await installSteamCmd();
+    const args = [
+      ...buildCliArgs(inputs),
+      '--mode',
+      'local',
+      '--steamCmdPath',
+      steamCmd.executable,
+    ];
 
     // CodeQL flags this as js/command-line-injection since some argv
     // entries derive from action inputs. Verified false positive: args is
@@ -68,6 +86,8 @@ async function run() {
     await exec.exec(cliPath, args, {
       env: {
         ...process.env,
+        ...steamCmd.env,
+        STEAM_HOME: steamCmd.steamHome,
         STEAM_USERNAME: username,
         ...(password ? { STEAM_PASSWORD: password } : {}),
         ...(totp ? { STEAM_TOTP: totp } : {}),
@@ -91,6 +111,16 @@ async function run() {
     }
   } catch (error: any) {
     core.setFailed(error.message);
+  } finally {
+    if (steamCmd) {
+      try {
+        await removeSteamCmd(steamCmd);
+      } catch (error) {
+        core.warning(
+          `Failed to remove ${steamCmd.root}; its Steam session may remain on disk: ${(error as Error).message}`,
+        );
+      }
+    }
   }
 }
 

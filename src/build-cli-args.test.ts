@@ -14,14 +14,30 @@ function baseInputs(overrides: Partial<SteamDeployInputs> = {}): SteamDeployInpu
 describe('buildCliArgs', () => {
   it('defaults the primary depot id to appId+1', () => {
     const args = buildCliArgs(baseInputs());
-    expect(args).toEqual(['deploy', 'steam', 'build', '--appId', '1000', '--depotId', '1001']);
+    expect(args).toEqual([
+      'deploy',
+      'steam',
+      'build',
+      '--appId',
+      '1000',
+      '--depotId',
+      '1001',
+      '--branch',
+      '',
+    ]);
   });
 
   it('uses firstDepotIdOverride for the primary depot id when given', () => {
     const args = buildCliArgs(baseInputs({ firstDepotIdOverride: '2000' }));
     expect(args).toContain('--depotId');
     expect(args[args.indexOf('--depotId') + 1]).toBe('2000');
-    expect(args).toContain('--firstDepotIdOverride');
+  });
+
+  it('does not forward firstDepotIdOverride, so depot2 keeps the old firstDepotIdOverride + 1 id', () => {
+    const args = buildCliArgs(
+      baseInputs({ firstDepotIdOverride: '2000', depotPaths: { 1: 'content', 2: 'windows' } }),
+    );
+    expect(args).not.toContain('--firstDepotIdOverride');
   });
 
   it('maps depot1Path onto the primary --depotPath', () => {
@@ -31,7 +47,9 @@ describe('buildCliArgs', () => {
   });
 
   it('maps depot1InstallScriptPath onto the primary --depotInstallScriptPath', () => {
-    const args = buildCliArgs(baseInputs({ depotInstallScriptPaths: { 1: 'install.vdf' } }));
+    const args = buildCliArgs(
+      baseInputs({ depotPaths: { 1: 'content' }, depotInstallScriptPaths: { 1: 'install.vdf' } }),
+    );
     expect(args).toContain('--depotInstallScriptPath');
   });
 
@@ -49,15 +67,15 @@ describe('buildCliArgs', () => {
     expect(args[args.indexOf('--depot2Path') + 1]).toBe('mac');
   });
 
-  it('skips unset depot slots without leaving gaps in the extra-depot numbering', () => {
+  it('preserves unset depot slots in the extra-depot numbering', () => {
     const args = buildCliArgs(
       baseInputs({
         depotPaths: { 1: 'win', 3: 'mac' },
       }),
     );
-    expect(args).toContain('--depot1Path');
-    expect(args[args.indexOf('--depot1Path') + 1]).toBe('mac');
-    expect(args).not.toContain('--depot2Path');
+    expect(args).not.toContain('--depot1Path');
+    expect(args).toContain('--depot2Path');
+    expect(args[args.indexOf('--depot2Path') + 1]).toBe('mac');
   });
 
   it('maps releaseBranch, buildDescription, and debugBranch', () => {
@@ -69,6 +87,12 @@ describe('buildCliArgs', () => {
     expect(args).toContain('--description');
     expect(args[args.indexOf('--description') + 1]).toBe('v1.2.3');
     expect(args).toContain('--debugBranch');
+  });
+
+  it('passes an empty --branch when releaseBranch is unset, so the build is not set live', () => {
+    const args = buildCliArgs(baseInputs());
+    expect(args).toContain('--branch');
+    expect(args[args.indexOf('--branch') + 1]).toBe('');
   });
 
   it('omits --debugBranch when not set to the literal string "true"', () => {
