@@ -11,6 +11,10 @@ const LINUX32_PACKAGES = ['libc6-i386', 'lib32gcc-s1', 'lib32stdc++6'];
 async function ensureLinux32BitRuntime(): Promise<void> {
   if (process.platform !== 'linux' || process.arch !== 'x64') return;
 
+  // Native SteamCMD execution replaced the Docker path in PR #98 to avoid
+  // Docker's seccomp failure on ubuntu-26.04. That moved the dependency on
+  // Valve's 32-bit ELF runtime onto the runner; hosted images had it already,
+  // while minimal self-hosted images may not. Provision it before launch.
   for (const loaderPath of LINUX32_LOADER_PATHS) {
     try {
       await fs.access(loaderPath);
