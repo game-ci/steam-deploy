@@ -17,7 +17,12 @@ export function binaryNameFor(platform: NodeJS.Platform): string {
  * action's environment, so the env vars are only a fallback.
  */
 function resolveToken(githubToken?: string): string | undefined {
-  return githubToken?.trim() || process.env.GITHUB_TOKEN?.trim() || process.env.GH_TOKEN?.trim() || undefined;
+  return (
+    githubToken?.trim() ||
+    process.env.GITHUB_TOKEN?.trim() ||
+    process.env.GH_TOKEN?.trim() ||
+    undefined
+  );
 }
 
 /**

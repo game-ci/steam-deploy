@@ -142,7 +142,10 @@ function binaryNameFor(platform) {
  * action's environment, so the env vars are only a fallback.
  */
 function resolveToken(githubToken) {
-    return githubToken?.trim() || process.env.GITHUB_TOKEN?.trim() || process.env.GH_TOKEN?.trim() || undefined;
+    return (githubToken?.trim() ||
+        process.env.GITHUB_TOKEN?.trim() ||
+        process.env.GH_TOKEN?.trim() ||
+        undefined);
 }
 /**
  * Resolves the "latest" alias to the actual release tag it currently
