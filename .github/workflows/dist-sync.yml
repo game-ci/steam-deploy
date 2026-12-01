@@ -74,7 +74,8 @@ jobs:
           test -f dist/index.js
           test -f dist/index.js.map
           test -f dist/licenses.txt
-          if find dist -mindepth 1 -maxdepth 1 ! -name 'index.js' ! -name 'index.js.map' ! -name 'licenses.txt' | grep -q .; then
+          test -f dist/sourcemap-register.js
+          if find dist -mindepth 1 -maxdepth 1 ! -name 'index.js' ! -name 'index.js.map' ! -name 'licenses.txt' ! -name 'sourcemap-register.js' | grep -q .; then
             echo 'Artifact contains unexpected files' >&2
             exit 1
           fi
